@@ -40,6 +40,11 @@ To enable it on a fork/new repo: add `DATABASE_URL` as a GitHub Actions repo sec
 ("Market snapshot" → Run workflow). Run `python scripts/fetch_market_data.py` locally
 (with `DATABASE_URL` set) to seed the table immediately.
 
+## Saved 10-Q analyses
+Each finished analysis is stored in `filing_analysis`, one per stock, filing and Claude model, and
+shared by all users. A repeat is served from there without calling Claude or using the daily limit;
+a new 10-Q gets a new analysis. After pulling this change, run `npx prisma db push` once.
+
 ## Deploy to Vercel
 1. Push this folder to a GitHub repo.
 2. On vercel.com → New Project → import the repo.

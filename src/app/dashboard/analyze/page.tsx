@@ -1,11 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ANALYSIS_MODELS } from "@/lib/models";
 import { buildPortfolio, AnalyzedRow } from "@/lib/portfolio";
 
 type Row = { symbol: string; name?: string; score: number; pctFromHigh?: number; pe?: number|null; peg?: number|null; roe?: number|null };
-type Result = Row & { conviction: number | null; analysis?: any; filingUrl?: string; error?: string };
+type Result = Row & { conviction: number | null; analysis?: any; filingUrl?: string;
+  reportDate?: string; createdAt?: string; error?: string };
+
+const topRows = (rows: Row[], n: number) => [...rows].sort((a, b) => b.score - a.score).slice(0, n);
+const toResult = (r: Row, j: any): Result => ({
+  ...r, conviction: j.analysis?.fundamental_conviction ?? null, analysis: j.analysis,
+  filingUrl: j.filingUrl, reportDate: j.reportDate, createdAt: j.createdAt, error: j.error,
+});
 
 const badge = (v: string) => {
   const c: Record<string, string> = { clean: "bg-green-100 text-green-800", distorted: "bg-amber-100 text-amber-800",
@@ -29,20 +36,35 @@ export default function Analyze() {
     try { const s = JSON.parse(localStorage.getItem("screenerRows") || "[]"); setSource(s); } catch {}
   }, []);
 
+  // Bumped whenever results are replaced, so a slow load can't overwrite newer ones.
+  const version = useRef(0);
+
+  // Show analyses that are already saved for these stocks.
+  useEffect(() => {
+    const top = topRows(source, n);
+    if (top.length === 0) return;
+    const v = ++version.current;
+    const qs = new URLSearchParams({ model, symbols: top.map((r) => r.symbol).join(",") });
+    fetch(`/api/analyze?${qs}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || v !== version.current) return;
+      const saved = new Map<string, any>(j.saved.map((s: any) => [s.symbol, s]));
+      setResults(top.filter((r) => saved.has(r.symbol)).map((r) => toResult(r, saved.get(r.symbol))));
+    }).catch(() => {});
+  }, [source, n, model]);
+
   async function runAnalysis() {
-    const top = [...source].sort((a, b) => b.score - a.score).slice(0, n);
+    const top = topRows(source, n);
+    version.current++;
     setResults([]); setProgress({ done: 0, total: top.length }); setMsg(""); setLimitMsg("");
     const acc: Result[] = [];
     for (let i = 0; i < top.length; i++) {
       const r = top[i];
-      const quant = `%fromHigh=${r.pctFromHigh}, P/E=${r.pe}, PEG=${r.peg}, ROE=${r.roe}, Score=${r.score}`;
       try {
         const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ symbol: r.symbol, quant, model }) });
+          body: JSON.stringify({ symbol: r.symbol, model }) });
         const j = await res.json();
-        if (res.status === 429) { setLimitMsg(j.error); break; }
-        acc.push({ ...r, conviction: j.analysis?.fundamental_conviction ?? null, analysis: j.analysis,
-          filingUrl: j.filingUrl, error: j.error });
+        if (res.status === 429) setLimitMsg(j.error); // keep going: saved ones still load
+        else acc.push(toResult(r, j));
       } catch (e: any) {
         acc.push({ ...r, conviction: null, error: String(e) });
       }
@@ -69,14 +91,15 @@ export default function Analyze() {
   return (
     <div>
       <h1 className="text-2xl font-bold">Analyze &amp; Build</h1>
-      <p className="text-slate-500 mt-1">Reads each stock&apos;s latest 10-Q with Claude, then builds a candidate portfolio.</p>
+      <p className="text-slate-500 mt-1">Reads each stock&apos;s latest 10-Q with Claude, then builds a candidate portfolio.
+        Finished analyses are saved, so repeats are instant and don&apos;t count toward your daily limit.</p>
 
       <div className="flex flex-wrap gap-3 items-end mt-5 bg-white border border-slate-200 rounded-2xl p-4">
         <label className="text-sm">Analyze top
-          <input type="number" min={1} max={source.length} value={n} onChange={(e) => setN(Number(e.target.value))}
+          <input type="number" min={1} max={source.length} value={n} disabled={!!progress} onChange={(e) => setN(Number(e.target.value))}
             className="ml-2 w-20 rounded-lg border border-slate-300 px-2 py-1" /></label>
         <label className="text-sm">Model
-          <select value={model} onChange={(e) => setModel(e.target.value)} className="ml-2 rounded-lg border border-slate-300 px-2 py-1">
+          <select value={model} disabled={!!progress} onChange={(e) => setModel(e.target.value)} className="ml-2 rounded-lg border border-slate-300 px-2 py-1">
             {ANALYSIS_MODELS.map((m) => <option key={m}>{m}</option>)}
           </select></label>
         <button onClick={runAnalysis} disabled={!!progress}
@@ -108,6 +131,8 @@ export default function Analyze() {
                   </div>
                   {r.analysis.red_flags?.length > 0 && <p><b>🚩 Red flags.</b> {r.analysis.red_flags.join("; ")}</p>}
                   {r.filingUrl && <a href={r.filingUrl} target="_blank" className="text-accent">Open the 10-Q →</a>}
+                  {r.reportDate && r.createdAt && <p className="text-xs text-slate-400">
+                    Quarter ended {r.reportDate} · analyzed {new Date(r.createdAt).toLocaleDateString()}</p>}
                 </div>
               )}
             </details>

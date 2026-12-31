@@ -40,6 +40,19 @@ model AnalysisUsage {
   @@map("analysis_usage")
 }
 
+// Finished 10-Q analyses, shared by all users: one per filing and model.
+model FilingAnalysis {
+  symbol     String
+  filingUrl  String   @map("filing_url")
+  model      String
+  reportDate String   @map("report_date") // YYYY-MM-DD, quarter end
+  analysis   Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([symbol, filingUrl, model])
+  @@map("filing_analysis")
+}
+
 // Daily snapshot of the stock universe, populated by a scheduled yfinance job
 // (see scripts/fetch_market_data.py) since FMP's free/starter tier no longer
 // exposes index-constituent lists or batch quotes.
