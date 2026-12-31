@@ -20,6 +20,7 @@ import yfinance as yf
 WIKI_SP500 = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; capital-markets-web/1.0)"}
 MAX_WORKERS = 8
+MIN_COVERAGE = 0.9
 
 
 def sp500_roster() -> dict[str, dict]:
@@ -115,6 +116,9 @@ def main():
 
     print(f"Fetched {len(rows)}/{len(roster)} symbols, upserting…", file=sys.stderr)
     upsert(rows)
+    # Yahoo sometimes rejects whole runs; fail the job so that isn't mistaken for fresh data.
+    if len(rows) < MIN_COVERAGE * len(roster):
+        sys.exit(f"Only {len(rows)}/{len(roster)} symbols updated; the rest are still old.")
     print("Done.", file=sys.stderr)
 
 

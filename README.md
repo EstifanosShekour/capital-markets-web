@@ -21,6 +21,9 @@ performance tracking**. Screener and 10-Q analysis are the next slice.
 ## Environment variables
 - `DATABASE_URL` — Postgres connection string (create a free DB at https://neon.tech)
 - `AUTH_SECRET` — any long random string (`openssl rand -base64 32`)
+- `INVITE_CODE` — code people must enter to create an account; sign-up is closed if it isn't set.
+  Use a long random one, since guesses aren't rate limited
+- `DAILY_ANALYSIS_LIMIT` — 10-Q analyses each user can run per UTC day (optional, default 20)
 - `FMP_API_KEY` — key from https://financialmodelingprep.com (Starter plan or above; the free
   tier no longer exposes single-symbol quotes/history used for holdings pricing and performance)
 - `ANTHROPIC_API_KEY` — for the 10-Q analysis slice

@@ -5,7 +5,7 @@ import Link from "next/link";
 
 export default function Register() {
   const router = useRouter();
-  const [f, setF] = useState({ name: "", email: "", password: "" });
+  const [f, setF] = useState({ name: "", email: "", password: "", inviteCode: "" });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
@@ -30,6 +30,8 @@ export default function Register() {
             value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
           <input className="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Password (8+ chars)"
             type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
+          <input className="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Invite code"
+            autoComplete="off" value={f.inviteCode} onChange={(e) => setF({ ...f, inviteCode: e.target.value })} required />
           {err && <p className="text-sm text-red-600">{err}</p>}
           <button disabled={busy} className="w-full rounded-lg bg-accent text-white font-semibold py-2 disabled:opacity-60">
             {busy ? "Creating…" : "Create account"}

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
 import { auth } from "@/lib/auth";
+import { ANALYSIS_MODELS } from "@/lib/models";
+import { claimAnalysis, dailyLimit } from "@/lib/usage";
 import { cikFor, latest10Q, fetch10QText } from "@/lib/sec";
 
 // Generating a full analysis has measured 60-95s (large filing + long JSON
@@ -14,13 +17,21 @@ const SYSTEM =
   "(one-off items distorting earnings, inorganic growth, balance-sheet fragility, deterioration the " +
   "trailing ratios miss). You never give buy/sell advice, never invent figures, and flag truncation.";
 
+const Body = z.object({
+  symbol: z.string().min(1).max(10),
+  quant: z.string().max(300).optional(),
+  model: z.enum(ANALYSIS_MODELS).default(ANALYSIS_MODELS[0]),
+});
+
 export async function POST(req: Request) {
-  if (!(await auth())?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = ((await auth())?.user as any)?.id as string | undefined;
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set" }, { status: 500 });
 
-  const { symbol, quant, model } = await req.json().catch(() => ({}));
-  if (!symbol) return NextResponse.json({ error: "symbol required" }, { status: 400 });
+  const parsed = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+  const { symbol, quant, model } = parsed.data;
 
   try {
     const cik = await cikFor(symbol);
@@ -28,6 +39,14 @@ export async function POST(req: Request) {
     const filing = await latest10Q(cik);
     if (!filing) return NextResponse.json({ symbol, error: "no 10-Q on file" }, { status: 200 });
     const text = await fetch10QText(filing.url);
+
+    // Claimed last, so lookups that fail before reaching Claude don't use up the limit.
+    const remaining = await claimAnalysis(userId);
+    if (remaining === null)
+      return NextResponse.json(
+        { symbol, error: `Daily limit of ${dailyLimit()} analyses reached. It resets at midnight UTC.` },
+        { status: 429 }
+      );
 
     const prompt =
       `Analyze this 10-Q excerpt for ${symbol}. Screener figures (market data, not the filing): ${quant || "n/a"}.\n\n` +
@@ -40,7 +59,7 @@ export async function POST(req: Request) {
 
     const client = new Anthropic({ apiKey: key });
     const stream = client.messages.stream({
-      model: model || "claude-sonnet-4-6",
+      model,
       max_tokens: 4000,
       system: SYSTEM,
       messages: [{ role: "user", content: prompt }],

@@ -14,6 +14,7 @@ model User {
   password  String
   createdAt DateTime  @default(now())
   holdings  Holding[]
+  analysisUsage AnalysisUsage[]
 }
 
 model Holding {
@@ -26,6 +27,17 @@ model Holding {
   buyDate  DateTime
   createdAt DateTime @default(now())
   @@index([userId])
+}
+
+// 10-Q analyses each user has run per UTC day, for the daily limit (src/lib/usage.ts).
+model AnalysisUsage {
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    String // YYYY-MM-DD
+  count  Int
+
+  @@id([userId, day])
+  @@map("analysis_usage")
 }
 
 // Daily snapshot of the stock universe, populated by a scheduled yfinance job

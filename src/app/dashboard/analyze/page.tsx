@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ANALYSIS_MODELS } from "@/lib/models";
 import { buildPortfolio, AnalyzedRow } from "@/lib/portfolio";
 
 type Row = { symbol: string; name?: string; score: number; pctFromHigh?: number; pe?: number|null; peg?: number|null; roe?: number|null };
@@ -15,13 +16,14 @@ const badge = (v: string) => {
 export default function Analyze() {
   const [source, setSource] = useState<Row[]>([]);
   const [n, setN] = useState(10);
-  const [model, setModel] = useState("claude-sonnet-4-6");
+  const [model, setModel] = useState(ANALYSIS_MODELS[0]);
   const [results, setResults] = useState<Result[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [params, setParams] = useState({ method: "blended", maxWeight: 20, minConv: 5, cash: 0 });
   const [capital, setCapital] = useState(10000);
   const [buyDate, setBuyDate] = useState(new Date().toISOString().slice(0, 10));
   const [msg, setMsg] = useState("");
+  const [limitMsg, setLimitMsg] = useState("");
 
   useEffect(() => {
     try { const s = JSON.parse(localStorage.getItem("screenerRows") || "[]"); setSource(s); } catch {}
@@ -29,7 +31,7 @@ export default function Analyze() {
 
   async function runAnalysis() {
     const top = [...source].sort((a, b) => b.score - a.score).slice(0, n);
-    setResults([]); setProgress({ done: 0, total: top.length }); setMsg("");
+    setResults([]); setProgress({ done: 0, total: top.length }); setMsg(""); setLimitMsg("");
     const acc: Result[] = [];
     for (let i = 0; i < top.length; i++) {
       const r = top[i];
@@ -38,6 +40,7 @@ export default function Analyze() {
         const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ symbol: r.symbol, quant, model }) });
         const j = await res.json();
+        if (res.status === 429) { setLimitMsg(j.error); break; }
         acc.push({ ...r, conviction: j.analysis?.fundamental_conviction ?? null, analysis: j.analysis,
           filingUrl: j.filingUrl, error: j.error });
       } catch (e: any) {
@@ -74,13 +77,15 @@ export default function Analyze() {
             className="ml-2 w-20 rounded-lg border border-slate-300 px-2 py-1" /></label>
         <label className="text-sm">Model
           <select value={model} onChange={(e) => setModel(e.target.value)} className="ml-2 rounded-lg border border-slate-300 px-2 py-1">
-            <option>claude-sonnet-4-6</option><option>claude-opus-4-8</option><option>claude-haiku-4-5-20251001</option>
+            {ANALYSIS_MODELS.map((m) => <option key={m}>{m}</option>)}
           </select></label>
         <button onClick={runAnalysis} disabled={!!progress}
           className="rounded-lg bg-accent text-white font-semibold px-4 py-2 disabled:opacity-60">
           {progress ? `Analyzing ${progress.done}/${progress.total}…` : "Analyze 10-Qs"}
         </button>
       </div>
+
+      {limitMsg && <p role="alert" className="text-sm rounded-lg bg-amber-100 text-amber-800 px-4 py-3 mt-4">{limitMsg}</p>}
 
       {results.length > 0 && (
         <div className="mt-6 space-y-3">
