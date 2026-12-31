@@ -25,5 +25,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: e.message || "Market data fetch failed" }, { status: 502 });
   }
   const result = computePerformance(lots, prices, bench);
+  if (result.positions.length === 0)
+    return NextResponse.json(
+      { error: `No price data returned for ${result.unpriced.join(", ")}.` }, { status: 502 }
+    );
   return NextResponse.json(result);
 }

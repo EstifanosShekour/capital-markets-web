@@ -6,7 +6,7 @@ import { Row, Cutoffs, passes, addScores } from "@/lib/screener";
 export const dynamic = "force-dynamic";
 
 // Reads from the market_snapshot table populated once a day by
-// scripts/fetch_market_data.py (see .github/workflows/market-snapshot.yml),
+// scripts/fetch_market_data.py (see .github/workflows/daily-market-snapshot.yml),
 // since FMP's Starter plan no longer exposes index-constituent lists.
 export async function GET(req: Request) {
   const session = await auth();

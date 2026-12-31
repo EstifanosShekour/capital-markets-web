@@ -7,6 +7,7 @@ export type PerfResult = {
   dates: string[]; twr: number[]; portfolioValue: number[];
   benchIndex: number[] | null;
   positions: Position[];
+  unpriced: string[]; // held tickers with no usable price data, left out of every figure
   metrics: { twrTotal: number; cagr: number; vol: number; maxDrawdown: number;
              sharpe: number; days: number; totalCost: number; totalValue: number };
 };
@@ -29,6 +30,13 @@ function series(map: Record<string, number>, dates: string[]): number[] {
   for (const dt of dates) { if (map[dt] != null) last = map[dt]; out.push(last); }
   return out;
 }
+// Index where a lot enters the portfolio: the first day on/after the buy date
+// with a real price, so weekend/holiday buys enter at the next session's close.
+// Buys newer than the latest price fall back to the last known one. -1 = no price.
+function entryIndex(map: Record<string, number>, px: number[], dates: string[], buyDate: string): number {
+  const traded = dates.findIndex((d) => d >= buyDate && map[d] != null);
+  return traded >= 0 ? traded : dates.findIndex((d, i) => d >= buyDate && isFinite(px[i]));
+}
 function firstOnAfter(map: Record<string, number>, d: string): number {
   const keys = Object.keys(map).filter((k) => k >= d).sort();
   return keys.length ? map[keys[0]] : NaN;
@@ -45,16 +53,17 @@ export function computePerformance(
 
   const value = new Array(n).fill(0);
   const flows = new Array(n).fill(0);
-  const enriched = lots.map((l) => ({
+  const hasPrices = (t: string) => Object.keys(prices[t] ?? {}).length > 0;
+  const unpriced = Array.from(new Set(lots.map((l) => l.ticker))).filter((t) => !hasPrices(t));
+  const enriched = lots.filter((l) => hasPrices(l.ticker)).map((l) => ({
     ...l,
-    buyPrice: l.buyPrice && l.buyPrice > 0 ? l.buyPrice
-      : (prices[l.ticker] ? firstOnAfter(prices[l.ticker], l.buyDate) : NaN),
+    buyPrice: l.buyPrice && l.buyPrice > 0 ? l.buyPrice : firstOnAfter(prices[l.ticker], l.buyDate),
   }));
 
   for (const l of enriched) {
-    const pmap = prices[l.ticker]; if (!pmap) continue;
+    const pmap = prices[l.ticker];
     const px = series(pmap, dates);
-    const entryIdx = dates.findIndex((d) => d >= l.buyDate);
+    const entryIdx = entryIndex(pmap, px, dates, l.buyDate);
     if (entryIdx < 0) continue;
     for (let i = entryIdx; i < n; i++) value[i] += l.shares * px[i];
     flows[entryIdx] += l.shares * px[entryIdx];
@@ -70,7 +79,7 @@ export function computePerformance(
   // positions (aggregate lots by ticker, blended cost)
   const posMap: Record<string, Position> = {};
   for (const l of enriched) {
-    const pmap = prices[l.ticker]; if (!pmap) continue;
+    const pmap = prices[l.ticker];
     const last = series(pmap, dates)[n - 1];
     const p = posMap[l.ticker] ?? {
       ticker: l.ticker, shares: 0, cost: 0, value: 0, return: 0, weight: 0, firstBuy: l.buyDate,
@@ -107,7 +116,7 @@ export function computePerformance(
   }
 
   return {
-    dates, twr, portfolioValue: value, benchIndex, positions,
+    dates, twr, portfolioValue: value, benchIndex, positions, unpriced,
     metrics: {
       twrTotal: twr[n - 1] - 1, cagr, vol, maxDrawdown: maxDd,
       sharpe: vol > 0 ? (cagr - rf) / vol : NaN, days: Math.round(days),

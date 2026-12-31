@@ -39,6 +39,12 @@ export default function Performance() {
 
       {m && (
         <>
+          {data.unpriced.length > 0 && (
+            <p role="alert" className="text-sm rounded-lg bg-amber-100 text-amber-800 px-4 py-3 mt-4">
+              No price data for {data.unpriced.join(", ")}, so these figures leave {data.unpriced.length > 1 ? "them" : "it"} out.
+              Check the ticker on the Holdings page.
+            </p>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
             <Card label="Current value" value={usd(m.totalValue)} sub={pct(m.totalValue / m.totalCost - 1)} />
             <Card label="Time-weighted" value={pct(m.twrTotal)} />

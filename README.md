@@ -5,17 +5,18 @@ deployable on Vercel. This first slice covers **auth, database, per-user holding
 performance tracking**. Screener and 10-Q analysis are the next slice.
 
 ## Stack
-- Next.js 14 + React + TypeScript + Tailwind
+- Next.js 15 + React 19 + TypeScript + Tailwind
 - Auth.js (credentials, bcrypt, JWT sessions)
 - Prisma ORM + Postgres (Neon free tier)
 - Recharts for charts
 - Market data: Financial Modeling Prep (free API key)
 
 ## Local setup
-1. Install Node 18+ and run: `npm install`
+1. Install Node 22.18+ and run: `npm install`
 2. Copy `.env.example` to `.env` and fill in the values (see below).
 3. Create the database tables: `npx prisma db push`
 4. Run it: `npm run dev` → open http://localhost:3000
+5. Run the return-calculation tests: `npm test`
 
 ## Environment variables
 - `DATABASE_URL` — Postgres connection string (create a free DB at https://neon.tech)
@@ -27,7 +28,7 @@ performance tracking**. Screener and 10-Q analysis are the next slice.
 
 ## Screener data (daily snapshot job)
 The Screener reads from a `market_snapshot` table instead of calling FMP live, since FMP's
-plans no longer expose index-constituent lists or batch quotes. `.github/workflows/market-snapshot.yml`
+plans no longer expose index-constituent lists or batch quotes. `.github/workflows/daily-market-snapshot.yml`
 runs `scripts/fetch_market_data.py` daily (weekdays, 22:00 UTC) to scrape the current S&P 500
 roster from Wikipedia, enrich each symbol via `yfinance`, and upsert the results.
 

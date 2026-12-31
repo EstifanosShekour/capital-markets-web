@@ -4,7 +4,7 @@ Daily market-data snapshot for the Screener.
 FMP's free/Starter plan no longer exposes index-constituent lists or batch
 quotes, so this pulls the S&P 500 roster from Wikipedia and enriches every
 name with yfinance, then upserts the result into the `market_snapshot` table
-that /api/screener reads from. Run daily via .github/workflows/market-snapshot.yml.
+that /api/screener reads from. Run daily via .github/workflows/daily-market-snapshot.yml.
 """
 import io
 import os

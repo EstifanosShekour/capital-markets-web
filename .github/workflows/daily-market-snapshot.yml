@@ -6,6 +6,10 @@ on:
     - cron: "0 22 * * 1-5"
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+  actions: write # lets the keepalive step re-enable this workflow
+
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -21,3 +25,11 @@ jobs:
       - run: python scripts/fetch_market_data.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # GitHub disables scheduled workflows after 60 days without repo activity.
+      # Re-enabling the workflow on each run resets that timer.
+      - name: Keep schedule enabled
+        if: always()
+        run: gh workflow enable daily-market-snapshot.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
